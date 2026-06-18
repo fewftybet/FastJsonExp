@@ -2,6 +2,14 @@
 
 > 本清单仅记录**逻辑缺陷**与**代码质量问题**，不包含安全类改进建议。
 
+## 更新记录
+
+- **2026-06-18**：完成报告系统重构。
+  - 重写 `template/report.html`、`template/dnslog.html`，由 JS 读取内嵌 JSON 数据渲染表格。
+  - 重构 `lib/format/__init__.py`：`format_result` / `format_result_dnslog` 输出 `<script class="..." type="application/json">` 数据块；`output` / `output_dnslog` 将数据追加到隐藏容器中，保持顺序且不再破坏 HTML 结构。
+  - 移除 `format_similarity_js` 与 `output_similarity_js` 的旧 JS 注入逻辑，相似度直接写入每条检测记录并由新模板自动渲染。
+  - 在本地 Fastjson 1.2.24 站点验证：报告正常生成、多次运行追加数据顺序正确、DNSLog 报告可正确渲染。
+
 ---
 
 ## 一、严重逻辑缺陷（必须修复）
