@@ -263,8 +263,8 @@ class Check:
                 print(f"    序号#{sr['index']}  |  状态码: {sr['status_code']}  |  大小: {sr['resp_size']}B  |  相似度: {sr['similarity']}%{marker}")
             print("[+] ==========================\n")
 
-            similarity_js = Format.format_similarity_js(similarity_results)
-            Format.output_similarity_js(filename=Get.get_host(dic['url']), similarity_js=similarity_js)
+            # 相似度已直接写入每条检测记录的 similarity 字段，新版 report.html 会自动渲染
+            pass
 
         print("[+] 检测结束")
         print("[+] 检测结果已保存至 result/" + Get.get_host(dic['url']) + ".html 文件中")

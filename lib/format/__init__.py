@@ -216,15 +216,8 @@ def _escape_js_string(value):
 
 def format_result(create_time, url, payload, req, http_type, ldap_rmi, res, similarity=-1):
     """
-    :param create_time: 发包时间,int
-    :param url: 目标URL,str
-    :param payload: 攻击载荷,str
-    :param req: 请求报文,str
-    :param res: 返回包,str
-    :param http_type: 请求类型,str
-    :param ldap_rmi: LDAP或RMI地址
-    :param similarity: 相似度,-1表示未计算
-    :return: str
+    生成一条检测记录的 HTML 数据块。
+    返回的 <script> 标签会被 report.html 中的 JS 解析并渲染成表格。
     """
     data = {
         "create_time": str(create_time),
@@ -253,111 +246,15 @@ def format_result(create_time, url, payload, req, http_type, ldap_rmi, res, simi
         data["similarity"] = similarity
 
     json_str = json.dumps(data, ensure_ascii=False)
-    return f"<script class='web-vulns'>webVulns.push({json_str})</script>"
-
-
-def format_similarity_js(similarity_results):
-    """
-    生成相似度 JS 脚本，用于在 HTML 报告中添加相似度列并支持点击排序
-    :param similarity_results: [{'index': int, 'similarity': float, 'status_code': int, 'resp_size': int, 'payload': str}]
-    :return: str JS脚本内容
-    """
-    sim_map = {sr['index']: sr['similarity'] for sr in similarity_results}
-
-    result = '<script>\n'
-    result += 'window.similarityMap = ' + json.dumps(sim_map) + ';\n'
-    result += '''
-document.addEventListener('DOMContentLoaded', function() {
-    setTimeout(function() {
-        var table = document.querySelector('table');
-        if (!table) return;
-
-        var thead = table.querySelector('thead');
-        var tbody = table.querySelector('tbody');
-        if (!thead || !tbody) return;
-
-        var headerRow = thead.querySelector('tr');
-        if (!headerRow) return;
-
-        // 添加相似度列头
-        var thSim = document.createElement('th');
-        thSim.innerHTML = '相似度 <span class="sort-indicator">&#x25B2;</span>';
-        thSim.style.cssText = 'cursor:pointer;user-select:none;padding:8px 12px;white-space:nowrap;';
-        thSim.title = '点击排序';
-        headerRow.insertBefore(thSim, headerRow.querySelector('th:last-child'));
-
-        var sortAsc = true;
-
-        thSim.addEventListener('click', function() {
-            var rows = Array.from(tbody.querySelectorAll('tr'));
-            rows.forEach(function(row) {
-                var idx = row.getAttribute('data-idx');
-                row.dataset.sim = window.similarityMap[idx] || -1;
-            });
-
-            rows.sort(function(a, b) {
-                var sa = parseFloat(a.dataset.sim) || 0;
-                var sb = parseFloat(b.dataset.sim) || 0;
-                return sortAsc ? sa - sb : sb - sa;
-            });
-
-            rows.forEach(function(row) { tbody.appendChild(row); });
-
-            var indicator = sortAsc ? '\\u25BC' : '\\u25B2';
-            thSim.querySelector('.sort-indicator').textContent = indicator;
-            sortAsc = !sortAsc;
-        });
-
-        // 为每一行添加 data-idx 属性和相似度单元格
-        var rows = tbody.querySelectorAll('tr');
-        rows.forEach(function(row) {
-            var tds = row.querySelectorAll('td');
-            if (tds.length > 0) {
-                var idxStr = tds[0].textContent.trim();
-                var sim = window.similarityMap[idxStr];
-                if (sim !== undefined) {
-                    row.setAttribute('data-idx', idxStr);
-
-                    var tdSim = document.createElement('td');
-                    tdSim.className = 'similarity-cell';
-                    tdSim.textContent = sim.toFixed(1) + '%';
-                    tdSim.style.cssText = 'padding:8px 12px;font-weight:bold;text-align:center;';
-
-                    if (sim < 50) {
-                        tdSim.style.color = '#c62828';
-                        tdSim.style.backgroundColor = '#ffebee';
-                    } else if (sim < 80) {
-                        tdSim.style.color = '#ef6c00';
-                        tdSim.style.backgroundColor = '#fff3e0';
-                    } else if (sim < 95) {
-                        tdSim.style.color = '#f57f17';
-                        tdSim.style.backgroundColor = '#fffde7';
-                    } else {
-                        tdSim.style.color = '#2e7d32';
-                        tdSim.style.backgroundColor = '#e8f5e9';
-                    }
-
-                    row.insertBefore(tdSim, row.querySelector('td:last-child'));
-                }
-            }
-        });
-    }, 1000);
-});
-</script>\n'''
-    return result
+    return f'<script class="web-vulns" type="application/json">{json_str}</script>'
 
 
 def format_result_dnslog(data):
     """
     :data: [{"dnslog":"xxx","ip":"xxx","time":"xxx"},xxx]
-    :return: <tr><td>...</td><td>...</td><td>...</td></tr>
+    :return: <script class="dnslog-data" type="application/json">[...]</script>
     """
-    result = ""
-    for sub_dnslog in data:
-        result += "<tr><td>" + sub_dnslog['dnslog'] + "</td>"
-        result += "<td>" + sub_dnslog['ip'] + "</td>"
-        result += "<td>" + sub_dnslog['time'] + "</td></tr>"
-    return result
+    return f'<script class="dnslog-data" type="application/json">{json.dumps(data, ensure_ascii=False)}</script>'
 
 
 def format_local_dnslog(data):
@@ -388,9 +285,31 @@ def _ensure_html_suffix(filename):
     return filename
 
 
+def _append_to_store(content, store_id, result_data):
+    """
+    将 result_data 追加到 HTML 中指定的隐藏数据容器中，保持数据顺序。
+    如果容器不存在，则直接追加到 <body> 末尾（兼容旧模板）。
+    """
+    open_tag = f'<div id="{store_id}" style="display:none;">'
+    close_tag = '</div>'
+    if open_tag in content:
+        start = content.find(open_tag) + len(open_tag)
+        end = content.find(close_tag, start)
+        if end != -1:
+            return content[:end] + result_data + content[end:]
+        return content.replace(open_tag, open_tag + result_data, 1)
+
+    # 兼容旧模板：在 </body> 前插入
+    if "</body>" in content:
+        return content.replace("</body>", result_data + "</body>", 1)
+
+    return content + result_data
+
+
 def output_dnslog(in_path="template/dnslog.html", filename="", result_data=""):
     """
-    输出检测结果，保存至 result 文件夹
+    输出 DNSLog 检测结果，保存至 result 文件夹。
+    result_data 应为 <script class="dnslog-data" type="application/json">[...]</script>。
     """
     filename = _ensure_html_suffix(filename)
     _ensure_result_dir()
@@ -400,21 +319,24 @@ def output_dnslog(in_path="template/dnslog.html", filename="", result_data=""):
         sys.exit()
 
     with open(in_path, "r", encoding="utf-8") as fp:
-        tmp = fp.read()
+        template = fp.read()
 
     result_file = "result/" + filename
     if os.path.exists(result_file):
         with open(result_file, "r", encoding="utf-8") as fp:
-            tmp = fp.read()
+            content = fp.read()
+        content = _append_to_store(content, "dnslog-data-store", result_data)
+    else:
+        content = _append_to_store(template, "dnslog-data-store", result_data)
 
-    data = tmp.replace("<!--Data-->", result_data + "<!--Data-->")
     with open(result_file, "w", encoding="utf-8") as fp:
-        fp.write(data)
+        fp.write(content)
 
 
 def output(in_path="template/report.html", filename="", result_data=""):
     """
-    输出检测结果，保存至 result 文件夹
+    输出检测结果，保存至 result 文件夹。
+    result_data 应为 <script class="web-vulns" type="application/json">{...}</script>。
     """
     filename = _ensure_html_suffix(filename)
     _ensure_result_dir()
@@ -424,52 +346,25 @@ def output(in_path="template/report.html", filename="", result_data=""):
         sys.exit()
 
     with open(in_path, "r", encoding="utf-8") as fp:
-        tmp = fp.read()
+        template = fp.read()
 
     result_file = "result/" + filename
     if os.path.exists(result_file):
-        # 追加模式：在 </body> 前插入新的 result_data
         with open(result_file, "r", encoding="utf-8") as fp:
             content = fp.read()
-        # 如果文件已包含相似度脚本，优先在相似度脚本之前插入
-        marker = "</body>"
-        if marker in content:
-            content = content.replace(marker, result_data + marker, 1)
-        else:
-            content += result_data
-        with open(result_file, "w", encoding="utf-8") as fp:
-            fp.write(content)
+        content = _append_to_store(content, "vuln-data-store", result_data)
     else:
-        data = tmp + result_data
-        with open(result_file, "w", encoding="utf-8") as fp:
-            fp.write(data)
+        content = _append_to_store(template, "vuln-data-store", result_data)
+
+    with open(result_file, "w", encoding="utf-8") as fp:
+        fp.write(content)
 
 
 def output_similarity_js(filename="", similarity_js=""):
     """
-    输出相似度 JS 脚本到 HTML 报告中
+    相似度功能已内嵌在新版 report.html 中，此处保留空实现以兼容旧调用。
     """
-    filename = _ensure_html_suffix(filename)
-    _ensure_result_dir()
-
-    result_file = "result/" + filename
-    if not os.path.exists(result_file):
-        return
-
-    with open(result_file, "r", encoding="utf-8") as fp:
-        content = fp.read()
-
-    # 避免重复插入相似度脚本
-    if "window.similarityMap" in content:
-        return
-
-    if "</body>" in content:
-        content = content.replace("</body>", similarity_js + "</body>", 1)
-    else:
-        content += similarity_js
-
-    with open(result_file, "w", encoding="utf-8") as fp:
-        fp.write(content)
+    pass
 
 
 if __name__ == '__main__':
