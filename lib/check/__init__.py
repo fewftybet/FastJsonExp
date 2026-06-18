@@ -57,6 +57,19 @@ class Check:
             return f"{now_random}.{dic['custom_dnslog']}"
         return ""
 
+    @staticmethod
+    def _get_current_inject_type(dic):
+        """根据用户指定的 -p 参数返回当前注入方式"""
+        param_name = dic.get('param_name', '')
+        if not param_name:
+            return 'body'
+        p = param_name.strip().lower()
+        if p == 'cookie':
+            return 'cookie'
+        if p.startswith('header:'):
+            return 'header'
+        return 'url'
+
     def _check(self):
         """检测漏洞"""
         # 深拷贝配置，避免污染原始字典
@@ -76,6 +89,21 @@ class Check:
             oob = Interactsh()
 
         data_lis = Fread.fread_payload(dic['file'])
+        current_inject = self._get_current_inject_type(dic)
+
+        # 根据当前注入方式过滤 payload
+        original_count = len(data_lis)
+        data_lis = [(p, types) for p, types in data_lis if current_inject in types]
+        filtered_count = len(data_lis)
+
+        if filtered_count == 0:
+            print(f"[!] 当前注入方式 '{current_inject}' 没有可用的 payload，请检查模板标记或 -p 参数")
+            return
+
+        if filtered_count < original_count:
+            print(f"[+] 注入方式：{current_inject}，已从 {original_count} 个 payload 过滤为 {filtered_count} 个")
+        else:
+            print(f"[+] 注入方式：{current_inject}，共 {filtered_count} 个 payload")
 
         response = ""
         result_data = ""
@@ -114,7 +142,7 @@ class Check:
             dic['url'] = self.dic_origin['url']
             dic['body'] = self.dic_origin['body']
             dic['path'] = self.dic_origin['path']
-            dic['payload'] = data_lis[i]
+            dic['payload'] = data_lis[i][0]
             now_random = random_str()
 
             if not dic['port']:
