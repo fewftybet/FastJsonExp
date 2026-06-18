@@ -10,9 +10,9 @@ from base64 import b64encode
 from uuid import uuid4
 
 
-from Cryptodome.Cipher import AES, PKCS1_OAEP
-from Cryptodome.Hash import SHA256
-from Cryptodome.PublicKey import RSA
+from Crypto.Cipher import AES, PKCS1_OAEP
+from Crypto.Hash import SHA256
+from Crypto.PublicKey import RSA
 
 
 CHARSET = list('httpsgithubsmallfox233')

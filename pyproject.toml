@@ -1,0 +1,10 @@
+[project]
+name = "jsonexp"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.14"
+dependencies = [
+    "pycryptodome>=3.23.0",
+    "pyinstaller>=6.21.0",
+    "requests>=2.34.2",
+]
