@@ -2,136 +2,174 @@
 # 版本：2023.07.12
 # 项目: https://github.com/smallfox233/JsonExp
 import argparse
+import os
+import random
 import sys
-from lib.check import *
-from lib.interactsh import *
 
-def test():
-    '''
-    单元测试
-    '''
-    oob = Interactsh()
-    dnslog,flag = oob.build_request()
-
-    print(dnslog,flag)
-    # requests.get(dnslog)
-    # print(oob.verify(flag))
-    pass
-# test()
+from lib.check import Check
+import lib.fread as Fread
+import lib.format as Format
+import lib.get as Get
 
 
+def _parse_bool_arg(value):
+    """
+    解析用户传入的布尔类参数值
+    支持 true/false/1/0/yes/no（忽略大小写）
+    """
+    if value is None:
+        return False
+    value = str(value).lower().strip()
+    if value in ('true', '1', 'yes', 'y'):
+        return True
+    if value in ('false', '0', 'no', 'n'):
+        return False
+    # 其他值视为需要自定义的字符串（如自定义 dnslog 域名）
+    return value
 
 
 if __name__ == '__main__':
-    '''
-    dic不能初始化的属性如下:
-    request
-    rmi
-    ldap
-    '''
-    # 定义
-    dic_origin = dict()
-    dic_origin['header'] = dict()  # 请求头
-    dic_origin['path'] = ""  # 访问的站点路径
-    dic_origin['host'] = ""  # 目标ip或域名
-    dic_origin['body'] = ""  # post请求体
-    dic_origin['port'] = ""  # 目标端口
-    dic_origin['dnslog'] = False  # 是否申请dnslog地址
-    dic_origin['timeout'] = 10 # 请求超时时长
-    dic_origin['ldap_rmi'] = "" #report.html中的ldap_rmi参数
-    dic_origin['payload'] = "" # 需要发送的payload
-    dic_origin['type'] = "post"  # 请求类型
-    dic_origin['file'] = "template/fastjson.txt"  # payload路径
-    dic_origin['protocol'] = "http"  # 请求协议类型
-    dic_origin['proxy'] = {'http':'','https':''} # 代理设置
-    dic_origin['local'] = False  # 本地模式
-    dic_origin['local_port'] = 8080  # 本地服务端口
-    user_agent = Fread.fread_user_agent(os.getcwd()+'/template/user-agent.txt') # 请求列表
-    # 请求头设置，请求头添加Content-Type属性将会发包失败
-    dic_origin['header']['User-Agent'] = user_agent[random.randint(0,len(user_agent)-1)] #随机选取一个头
-    # print(dic_origin['header']['User-Agent'])
-    # 提示
-    arg = argparse.ArgumentParser(description="功能：批量检测是否存在fastjson/jackson漏洞（未使用-f时，默认检测fastjson）",
-                                  prog="-u [目标] -l [LDAP地址]\nusage: -uf [url.txt] -l [LDAP地址]\nusage: -req [request.txt] -l [LDAP地址]\n\n")
-    # 输入
+    # 以脚本所在目录为基准定位模板文件
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    template_dir = os.path.join(base_dir, 'template')
+
+    dic_origin = {
+        'header': {},
+        'path': "",
+        'host': "",
+        'body': "",
+        'port': "",
+        'dnslog': False,
+        'timeout': 10,
+        'ldap_rmi': "",
+        'payload': "",
+        'type': "post",
+        'file': os.path.join(template_dir, "fastjson.txt"),
+        'protocol': "http",
+        'proxy': {'http': '', 'https': ''},
+        'local': False,
+        'local_port': 8080,
+    }
+
+    user_agent_path = os.path.join(template_dir, "user-agent.txt")
+    user_agent_list = Fread.fread_user_agent(user_agent_path)
+    if user_agent_list:
+        dic_origin['header']['User-Agent'] = random.choice(user_agent_list)
+
+    arg = argparse.ArgumentParser(
+        description="功能：批量检测是否存在 fastjson/jackson 漏洞（未使用 -f 时，默认检测 fastjson）",
+        prog="-u [目标] -l [LDAP地址]\nusage: -uf [url.txt] -l [LDAP地址]\nusage: -req [request.txt] -l [LDAP地址]\n\n"
+    )
+
     arg.add_argument('-uf', '--urlfile', help="[可选] 指定批量目标（文本路径）\n")
     arg.add_argument('-u', '--url', help="[可选] 指定目标\n\n")
-    arg.add_argument('-req', '--request', help="[可选] 指定请求包，默认为http协议发送请求\n")
+    arg.add_argument('-req', '--request', help="[可选] 指定请求包，默认为 http 协议发送请求\n")
     arg.add_argument('-to', '--timeout', help="[非必须] 指定请求超时时长，默认为10秒\n")
-    arg.add_argument('-f', '--file', help="[非必须] 指定payload（文本路径），默认为template/fastjson.txt\n")
-    arg.add_argument('-t', '--type', help="[非必须] 指定请求类型为get或post，默认为post\n")
-    arg.add_argument('-c', '--cookie', help="[非必须] 设置cookie值，默认为空\n  ")
-    arg.add_argument('-l', '--ldap', help="[可选] 指定ldap地址，ip:端口/路径 或 域名:端口/路径\n")
-    arg.add_argument('-r', '--rmi', help="[可选] 指定rmi地址，ip:端口 或 域名:端口\n")
-    arg.add_argument('-pro', '--protocol', help="[可选] 指定请求包的协议类型，需结合-req参数使用，默认为http\n")
+    arg.add_argument('-f', '--file', help="[非必须] 指定payload（文本路径），默认为 template/fastjson.txt\n")
+    arg.add_argument('-t', '--type', help="[非必须] 指定请求类型为 get 或 post，默认为 post\n")
+    arg.add_argument('-c', '--cookie', help="[非必须] 设置 cookie 值，默认为空\n")
+    arg.add_argument('-l', '--ldap', help="[可选] 指定 ldap 地址，ip:端口/路径 或 域名:端口/路径\n")
+    arg.add_argument('-r', '--rmi', help="[可选] 指定 rmi 地址，ip:端口 或 域名:端口\n")
+    arg.add_argument('-pro', '--protocol', help="[可选] 指定请求包的协议类型，需结合 -req 参数使用，默认为 http\n")
     arg.add_argument('-proxy', '--proxy', help="[可选] 设置代理，例：--proxy http://127.0.0.1:8080\n")
-    arg.add_argument('-dnslog', '--dnslog', help="[可选] 申请dnslog地址进行检测（需挂全局代理），例：-u 目标 --dnslog true\n")
-    arg.add_argument('-local', '--local', help="[可选] 本地模式/内网模式，在本地启动HTTP服务接收DNSLog请求，例：-u 目标 --local true\n")
-    arg.add_argument('-port', '--port', help="[非必须] 本地HTTP服务端口，默认为8080\n")
-    arg.add_argument('-p', '--param', help="[非必须] 指定要替换的URL参数名，例：-p auth 将payload注入到auth参数中\n")
-    # 参数解析
+    arg.add_argument('-dnslog', '--dnslog', help="[可选] 申请 dnslog 地址进行检测（需挂全局代理），例：-u 目标 --dnslog true\n")
+    arg.add_argument('-local', '--local', help="[可选] 本地模式/内网模式，在本地启动 HTTP 服务接收请求，例：-u 目标 --local true\n")
+    arg.add_argument('-port', '--port', help="[非必须] 本地 HTTP 服务端口，默认为 8080\n")
+    arg.add_argument('-p', '--param', help="[非必须] 指定要替换的 URL 参数名，例：-p auth 将 payload 注入到 auth 参数中\n")
+
     args = arg.parse_args()
+
+    # 无参数时打印帮助
+    if len(sys.argv) == 1:
+        arg.print_help()
+        sys.exit()
+
     # 参数检测
-    if args.url == None and args.urlfile == None and args.request == None:
-        print("\n[!] 缺少-u参数、-uf参数、-req指定目标")
+    if args.url is None and args.urlfile is None and args.request is None:
+        print("\n[!] 缺少 -u 参数、-uf 参数、-req 指定目标")
         sys.exit()
-    if args.ldap == None and args.rmi == None and args.dnslog == None and args.local == None:
-        print("\n[!] 请使用-l指定ldap地址，-r指定rmi地址，--dnslog申请资源（需挂全局代理），或--local启动本地服务")
+
+    has_ldap = args.ldap is not None
+    has_rmi = args.rmi is not None
+    dnslog_value = _parse_bool_arg(args.dnslog)
+    local_value = _parse_bool_arg(args.local)
+
+    has_dnslog = dnslog_value is True or (isinstance(dnslog_value, str) and dnslog_value)
+    has_local = local_value is True or (isinstance(local_value, str) and local_value)
+
+    if not (has_ldap or has_rmi or has_dnslog or has_local):
+        print("\n[!] 请使用 -l 指定 ldap 地址，-r 指定 rmi 地址，--dnslog 申请资源（需挂全局代理），或 --local 启动本地服务")
         sys.exit()
-    if (args.ldap != None and args.rmi != None) or (args.ldap != None and args.dnslog != None) or (args.rmi != None and args.dnslog != None) or (args.local != None and args.dnslog != None) or (args.local != None and args.ldap != None) or (args.local != None and args.rmi != None):
-        print("\n[!] 参数-l、参数-r、-dnslog和-local参数请选择其一")
+
+    modes = [has_ldap, has_rmi, has_dnslog, has_local]
+    if sum(modes) > 1:
+        print("\n[!] 参数 -l、参数 -r、-dnslog 和 -local 参数请选择其一")
         sys.exit()
+
     # 赋值
-    if args.urlfile != None:  # 存在该参数时
-        dic_origin['urlfile'] = str(args.urlfile)  # 批量目标url文本路径
-    if args.url != None:  # 存在该参数时
-        dic_origin['url'] = str(args.url)  # 目标url
-        dic_origin['host'] = Get.get_host(dic_origin['url']) #目标ip或域名
-        dic_origin['path'] = Format.format_path(Get.get_path(dic_origin['url'])) #目标路径
-    if args.request != None:  # 存在该参数时
-        dic_origin['request'] = str(args.request)  # 目标请求包
-    if args.file != None:  # 存在该参数时
-        dic_origin['file'] = str(args.file)  # payload文本路径
-    if args.type != None:  # 存在该参数时
-        dic_origin['type'] = str(args.type).lower()  # http请求类型
-    if args.ldap != None:  # 存在该参数时
-        dic_origin['ldap'] = str(args.ldap)  # ldap地址
-    if args.rmi != None:  # 存在该参数时
-        dic_origin['rmi'] = str(args.rmi)  # rmi地址
-    if args.dnslog != None:  # 存在该参数时
-        dic_origin['dnslog'] = True  # dnslog地址
-        if str(args.dnslog).lower() != "true":
-            dic_origin['custom_dnslog'] = str(args.dnslog)  # 自定义dnslog域名
-    if args.protocol != None:  # 存在该参数时
-        dic_origin['protocol'] = str(args.protocol).lower().replace("://","")  # 请求协议类型
-    if args.cookie != None:  # 存在该参数时
-        dic_origin['header']['Cookie'] = str(args.cookie)  # cookie值
-    if args.timeout != None:  # 存在该参数时
+    if args.urlfile is not None:
+        dic_origin['urlfile'] = str(args.urlfile)
+    if args.url is not None:
+        dic_origin['url'] = str(args.url)
+        dic_origin['host'] = Get.get_host(dic_origin['url'])
+        dic_origin['path'] = Format.format_path(Get.get_path(dic_origin['url']))
+    if args.request is not None:
+        dic_origin['request'] = str(args.request)
+    if args.file is not None:
+        dic_origin['file'] = str(args.file)
+    if args.type is not None:
+        dic_origin['type'] = str(args.type).lower()
+    if args.ldap is not None:
+        dic_origin['ldap'] = str(args.ldap)
+    if args.rmi is not None:
+        dic_origin['rmi'] = str(args.rmi)
+
+    # dnslog 参数处理：true 开启；其他字符串视为自定义 dnslog 域名
+    if args.dnslog is not None:
+        parsed = _parse_bool_arg(args.dnslog)
+        if parsed is True:
+            dic_origin['dnslog'] = True
+        elif isinstance(parsed, str):
+            dic_origin['dnslog'] = True
+            dic_origin['custom_dnslog'] = parsed
+        else:
+            dic_origin['dnslog'] = False
+
+    if args.protocol is not None:
+        dic_origin['protocol'] = str(args.protocol).lower().replace("://", "")
+    if args.cookie is not None:
+        dic_origin['header']['Cookie'] = str(args.cookie)
+    if args.timeout is not None:
         dic_origin['timeout'] = int(args.timeout)
-    if args.proxy != None:  # 存在该参数时
+    if args.proxy is not None:
         dic_origin['proxy']['http'] = str(args.proxy)
         dic_origin['proxy']['https'] = str(args.proxy)
-    if args.local != None:  # 存在该参数时
-        dic_origin['local'] = True
-        if args.port != None:
+
+    # local 参数处理
+    if args.local is not None:
+        parsed = _parse_bool_arg(args.local)
+        if parsed is True:
+            dic_origin['local'] = True
+        elif isinstance(parsed, str):
+            # 允许 --local http://ip:port 指定回调地址（扩展用法）
+            dic_origin['local'] = True
+        else:
+            dic_origin['local'] = False
+        if args.port is not None:
             dic_origin['local_port'] = int(args.port)
-    if args.param != None:  # 存在该参数时
-        dic_origin['param_name'] = str(args.param)  # 指定要替换的URL参数名
-    # print(dic_origin)
-    # 传参检测
-    if len(sys.argv) == 1:  # 未传入参数时
-        arg.print_help()  # 打印帮助信息
-        sys.exit()
-    # 实例化类
+
+    if args.param is not None:
+        dic_origin['param_name'] = str(args.param)
+
     c = Check(dic_origin)
-    # 发包
-    if 'url' in dic_origin:  # 单个发包
+
+    if 'url' in dic_origin:
         print("[+] 单个URL检测中......")
         c._check()
-    if 'request' in dic_origin:  # 根据请求包发包
+    if 'request' in dic_origin:
         print("[+] 导入请求包" + dic_origin['request'] + "中......")
-        print("[+] 未使用-pro或--protocol参数指定协议类型时，默认采用http")
+        print("[+] 未使用 -pro 或 --protocol 参数指定协议类型时，默认采用 http")
         c._check_request()
-    if 'urlfile' in dic_origin:  # 批量发包
+    if 'urlfile' in dic_origin:
         print("[+] 批量检测中......")
-        c._check_multiple( Fread.fread_url(dic_origin['urlfile']))
+        c._check_multiple(Fread.fread_url(dic_origin['urlfile']))

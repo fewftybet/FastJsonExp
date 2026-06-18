@@ -6,8 +6,6 @@ import json
 import random
 import time
 import requests
-import string
-import sys
 from base64 import b64encode
 from uuid import uuid4
 
@@ -16,15 +14,14 @@ from Cryptodome.Cipher import AES, PKCS1_OAEP
 from Cryptodome.Hash import SHA256
 from Cryptodome.PublicKey import RSA
 
-# from pocsuite3.lib.core.data import conf, logger
-# from pocsuite3.lib.request import requests
-# from pocsuite3.lib.utils import random_str
+
+CHARSET = list('httpsgithubsmallfox233')
+
 
 def random_str():
-    '''随机子域名前缀'''
-    len = random.randint(7, 9)
-    lis = ['h','t','t','p','s','g','i','t','h','u','b','c','o','m','s','m','a','l','l','f','o','x','2','3','3']
-    return ''.join(random.sample(lis, len))
+    """随机子域名前缀"""
+    length = random.randint(7, 9)
+    return ''.join(random.choices(CHARSET, k=length))
 
 class Interactsh:
     def __init__(self, server='', token=''):
@@ -66,18 +63,18 @@ class Interactsh:
             "secret-key": self.secret,
             "correlation-id": self.correlation_id
         }
-        msg = f"无法获取 {self.server} 授权信息 "
+        msg = f"无法获取 {self.server} 授权信息"
         try:
             res = self.session.post(
                 f"http://{self.server}/register", headers=self.headers, json=data, verify=False)
-            # print(res)
             if res.status_code == 401:
-                print("[!] DNSLog授权失败")
-            elif 'success' not in res.text:
-                print(msg)
-            self.register_flag = True
-        except requests.RequestException:
-            print("[!] "+msg)
+                print("[!] DNSLog 授权失败")
+            elif res.status_code == 200 and 'success' in res.text:
+                self.register_flag = True
+            else:
+                print(f"[!] {msg} (HTTP {res.status_code}: {res.text[:200]})")
+        except requests.RequestException as e:
+            print(f"[!] {msg}: {e}")
 
     def poll(self):
         '''
