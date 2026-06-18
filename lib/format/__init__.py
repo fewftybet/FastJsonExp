@@ -1,5 +1,5 @@
-# 作者：小狐狸FM
-# 版本：2024.07.12
+# 作者：Diger_Young
+# 版本：2026.06.18
 
 import json
 import sys

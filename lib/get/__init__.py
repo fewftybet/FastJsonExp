@@ -1,5 +1,5 @@
-# 作者：小狐狸FM
-# 版本：2023.08.17
+# 作者：Diger_Young
+# 版本：2026.06.18
 import sys
 import datetime
 from urllib.parse import urlparse
