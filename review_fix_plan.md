@@ -10,6 +10,12 @@
   - 移除 `format_similarity_js` 与 `output_similarity_js` 的旧 JS 注入逻辑，相似度直接写入每条检测记录并由新模板自动渲染。
   - 在本地 Fastjson 1.2.24 站点验证：报告正常生成、多次运行追加数据顺序正确、DNSLog 报告可正确渲染。
 
+- **2026-06-18**：完成按注入方式自动过滤 payload。
+  - `template/fastjson.txt` 支持 `#inject:body,url,header,cookie` 标记，未标记默认全方式兼容。
+  - `lib/fread/__init__.py` 的 `fread_payload()` 解析并返回 `(payload, inject_types)`。
+  - `lib/check/__init__.py` 根据 `-p` 参数自动过滤，只发送当前注入方式适用的 payload。
+  - 本地验证：body 27 个、url 5 个、header 5 个、cookie 5 个。
+
 ---
 
 ## 一、严重逻辑缺陷（必须修复）
