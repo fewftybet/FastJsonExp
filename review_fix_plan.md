@@ -173,3 +173,28 @@
 
 7. `lib/interactsh/__init__.py`
    - 修正注册 flag 逻辑。
+
+---
+
+## 四、修复状态
+
+以上清单中**严重逻辑缺陷 1-10** 与**代码质量问题 1-5、7-8** 已在 `commit a37a29e` 中修复。
+
+### 已验证场景
+
+| 场景 | 命令示例 | 结果 |
+|---|---|---|
+| 帮助信息 | `python3 JsonExp.py` | 正常显示帮助 |
+| LDAP 模式 | `-u http://127.0.0.1:12345/test -l 127.0.0.1:1389` | payload 正确生成 `ldap://random.127.0.0.1:1389/payloadN` |
+| RMI 模式 | `-u http://127.0.0.1:12345/test -r 127.0.0.1:1099` | payload 正确生成 `rmi://random.127.0.0.1:1099/payloadN` |
+| 本地模式 | `-u http://127.0.0.1:12345/test --local true` | 启动本地 HTTP 服务，`$ip$` 替换为 `ip:port`，`$type$` 替换为 `http` |
+| URL 参数注入 | `-u 'http://...?auth=xxx' -p auth -l ...` | 流程正常 |
+| 请求包检测 | `-req req.txt -l ...` | 正确解析 path、host、body |
+| 多行 body | `-req multiline_req.txt -l ...` | 完整保留 body |
+| `--dnslog false` | `-u ... --dnslog false` | 不再错误开启 DNSLog |
+
+### 未在本轮修复的安全相关项
+
+- SSL 验证 `verify=False` 硬编码
+- 本地 HTTP 服务绑定 `0.0.0.0` 且无认证
+- HTML/JSON 报告潜在的注入风险（已改为 `json.dumps` 生成，但仍未完全审计）
